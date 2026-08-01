@@ -3,7 +3,7 @@
    IMPORTANTE: sube el número de VERSION cada vez que modifiques la app,
    si no, los celulares que ya la tienen instalada seguirán con la copia vieja. */
 
-const VERSION = 'jarabes-v5';
+const VERSION = 'jarabes-v7';
 
 const CORE = [
   './',
@@ -42,6 +42,18 @@ self.addEventListener('activate', e => {
     const keys = await caches.keys();
     await Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)));
     await self.clients.claim();
+  })());
+});
+
+/* Al tocar la notificación se abre la app en la pestaña de registros */
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const cls = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of cls) {
+      if ('focus' in c) { c.navigate('./index.html?v=registros').catch(() => {}); return c.focus(); }
+    }
+    if (self.clients.openWindow) return self.clients.openWindow('./index.html?v=registros');
   })());
 });
 

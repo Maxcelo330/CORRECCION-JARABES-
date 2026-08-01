@@ -73,6 +73,111 @@ function verificar(p, un, volReal, brixReal) {
   return out;
 }
 
+/* ══════════════════ 1b · VENCIMIENTOS ══════════════════ */
+
+/** Vencimiento = elaboración + días del producto (3,5 días = 84 h) */
+function calcVencimiento(elaborado, p) {
+  if (!elaborado || !p) return null;
+  const d = new Date(elaborado);
+  if (isNaN(d)) return null;
+  return new Date(d.getTime() + p.dias * 86400000);
+}
+
+/** Estado según cuánto falta.  ba = crítico · wa = por vencer · ve = vencido */
+function estadoVencimiento(vence, horasAviso = 12) {
+  if (!vence) return { cod: null };
+  const ms = new Date(vence).getTime() - Date.now();
+  const h = ms / 3600000;
+  if (ms <= 0)              return { cod: 've', txt: 'VENCIDO',    ms, h, restante: textoRestante(ms) };
+  if (h <= horasAviso / 2)  return { cod: 'ba', txt: 'POR VENCER', ms, h, restante: textoRestante(ms) };
+  if (h <= horasAviso)      return { cod: 'wa', txt: 'PRÓXIMO',    ms, h, restante: textoRestante(ms) };
+  return { cod: 'ok', txt: 'VIGENTE', ms, h, restante: textoRestante(ms) };
+}
+
+function textoRestante(ms) {
+  const neg = ms < 0; ms = Math.abs(ms);
+  const d = Math.floor(ms / 86400000);
+  const h = Math.floor(ms % 86400000 / 3600000);
+  const m = Math.floor(ms % 3600000 / 60000);
+  let t;
+  if (d > 0)      t = `${d} d ${h} h`;
+  else if (h > 0) t = `${h} h ${m} min`;
+  else            t = `${m} min`;
+  return neg ? `hace ${t}` : `en ${t}`;
+}
+
+/* ---------- Archivo de calendario (.ics) ---------- */
+
+/** Fecha en formato UTC del estándar iCalendar */
+const icsFecha = d => new Date(d).toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+
+/** El estándar exige líneas de máximo 75 octetos */
+function plegar(linea) {
+  const b = [...linea];
+  if (b.length <= 74) return linea;
+  let out = b.slice(0, 74).join(''), i = 74;
+  while (i < b.length) { out += '\r\n ' + b.slice(i, i + 73).join(''); i += 73; }
+  return out;
+}
+const esc = t => String(t ?? '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+
+/**
+ * Genera el archivo .ics con un evento por lote y una alarma nativa
+ * (VALARM) que dispara el recordatorio en el calendario del celular.
+ */
+function generarICS(registros, horasAviso) {
+  const L = [
+    'BEGIN:VCALENDAR', 'VERSION:2.0',
+    'PRODID:-//Embol Procesos//Correccion de Jarabes//ES',
+    'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'X-WR-CALNAME:Vencimientos de jarabes',
+    'X-WR-TIMEZONE:UTC'
+  ];
+  const ahora = icsFecha(new Date());
+
+  registros.forEach(r => {
+    const p = prod(r.abrev);
+    const vence = r.vence || (r.elaborado && p ? calcVencimiento(r.elaborado, p) : null);
+    if (!vence) return;
+    const ini = new Date(vence);
+    const fin = new Date(ini.getTime() + 1800000);   // media hora de duración
+
+    L.push('BEGIN:VEVENT');
+    L.push(`UID:jarabe-${r.id}-${r.ts}@embol-procesos`);
+    L.push(`DTSTAMP:${ahora}`);
+    L.push(`DTSTART:${icsFecha(ini)}`);
+    L.push(`DTEND:${icsFecha(fin)}`);
+    L.push(plegar(`SUMMARY:${esc('Vence ' + r.producto + (r.tanque ? ' · Tanque ' + r.tanque : ''))}`));
+    L.push(plegar('DESCRIPTION:' + esc(
+      `Producto: ${r.producto} (${r.abrev})\n` +
+      `Unidades: ${fmt(r.unidades, 0)}\n` +
+      (r.tanque ? `Tanque: ${r.tanque}\n` : '') +
+      (r.elaborado ? `Elaborado: ${new Date(r.elaborado).toLocaleString('es-BO')}\n` : '') +
+      `Vida útil: ${p ? p.dias : '—'} días\n` +
+      (r.volReal != null ? `Volumen real: ${fmt(r.volReal, 0)} L\n` : '') +
+      (r.brixReal != null ? `°Brix real: ${fmt(r.brixReal, 2)}\n` : '') +
+      (r.operador ? `Operador: ${r.operador}` : '')
+    )));
+    if (r.tanque) L.push(plegar(`LOCATION:${esc('Tanque ' + r.tanque)}`));
+    L.push('CATEGORIES:JARABES,VENCIMIENTO');
+    L.push('STATUS:CONFIRMED');
+    L.push('BEGIN:VALARM');
+    L.push(`TRIGGER:-PT${horasAviso}H`);
+    L.push('ACTION:DISPLAY');
+    L.push(plegar(`DESCRIPTION:${esc(r.producto + (r.tanque ? ' (Tanque ' + r.tanque + ')' : '') + ' vence en ' + horasAviso + ' horas')}`));
+    L.push('END:VALARM');
+    L.push('BEGIN:VALARM');
+    L.push('TRIGGER:-PT30M');
+    L.push('ACTION:DISPLAY');
+    L.push(plegar(`DESCRIPTION:${esc(r.producto + ' vence en 30 minutos')}`));
+    L.push('END:VALARM');
+    L.push('END:VEVENT');
+  });
+
+  L.push('END:VCALENDAR');
+  return L.join('\r\n');
+}
+
 /* ══════════════════ 2 · UTILIDADES ══════════════════ */
 
 const $  = s => document.querySelector(s);
@@ -81,7 +186,11 @@ const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); retu
 
 function fmt(v, dec = 2) {
   if (!isFinite(v)) return '—';
-  return Number(v).toLocaleString('es-BO', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  // Sin separador de miles: 24000 y no 24.000, para que el punto no se
+  // confunda con el decimal. Los decimales siguen con coma: 54,85
+  return Number(v).toLocaleString('es-BO', {
+    minimumFractionDigits: dec, maximumFractionDigits: dec, useGrouping: false
+  });
 }
 function fecha(d) { const x = new Date(d); return isNaN(x) ? '—' : x.toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric' }); }
 function hoyISO() { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); }
@@ -280,7 +389,7 @@ function calc() {
     jsEstado.className = 'under ' + (Math.abs(d60) < 0.005 ? 'ok' : (brixJS < BRIX_JS_DEFAULT ? 'warn' : ''));
     jsEstado.innerHTML = Math.abs(d60) < 0.005
       ? 'En la meta de 60,00 °Bx.'
-      : `${Math.abs(d60).toLocaleString('es-BO', {maximumFractionDigits: 2})} °Bx ${d60 < 0 ? 'por debajo' : 'por encima'} de la meta de 60,00.`;
+      : `${fmt(Math.abs(d60), 2)} °Bx ${d60 < 0 ? 'por debajo' : 'por encima'} de la meta de 60,00.`;
 
     aguaCard.hidden = false;
     datos.hidden = false;
@@ -341,10 +450,23 @@ function calc() {
     $('#v_det').textContent = ver.det.join(' · ');
   } else vv.hidden = true;
 
-  if (ULTIMO) Object.assign(ULTIMO, { volReal, brixReal, ver });
+  /* ── Vencimiento ── */
+  const elab = $('#f_elab').value;
+  const vence = calcVencimiento(elab, p);
+  const vc = $('#vencCard');
+  if (vence) {
+    const st = estadoVencimiento(vence, AJUSTES.antelacion);
+    vc.hidden = false;
+    vc.className = 'venc-card' + (st.cod === 've' ? ' vencido' : st.cod === 'ba' ? ' critico' : st.cod === 'wa' ? ' pronto' : '');
+    $('#venc_fecha').textContent = vence.toLocaleString('es-BO',
+      { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    $('#venc_resta').textContent = `Vida útil ${p.dias} días · vence ${st.restante}`;
+  } else vc.hidden = true;
+
+  if (ULTIMO) Object.assign(ULTIMO, { volReal, brixReal, ver, elaborado: elab || null, vence });
 }
 
-['#f_prod', '#f_un', '#f_tanque', '#f_brixJS', '#f_volReal', '#f_brixReal'].forEach(s => {
+['#f_prod', '#f_un', '#f_tanque', '#f_brixJS', '#f_volReal', '#f_brixReal', '#f_elab'].forEach(s => {
   $(s).addEventListener('input', calc);
   $(s).addEventListener('change', calc);
 });
@@ -353,6 +475,7 @@ $('#f_operador').addEventListener('change', () => DB.set('operador', $('#f_opera
 $('#btnLimpiar').addEventListener('click', () => {
   ['#f_un', '#f_tanque', '#f_brixJS', '#f_volReal', '#f_brixReal'].forEach(s => $(s).value = '');
   $$('#f_quick button').forEach(x => x.classList.remove('sel'));
+  $('#f_elab').value = ahoraLocal();
   calc();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 });
@@ -377,11 +500,14 @@ $('#btnGuardar').addEventListener('click', async () => {
       volReal: isFinite(u.volReal) ? u.volReal : null,
       brixReal: isFinite(u.brixReal) ? u.brixReal : null,
       estado: u.ver && u.ver.nivel ? u.ver.nivel : null,
-      estadoMsg: u.ver && u.ver.msg ? u.ver.msg : null
+      estadoMsg: u.ver && u.ver.msg ? u.ver.msg : null,
+      elaborado: u.elaborado || null,
+      vence: u.vence ? u.vence.toISOString() : null
     });
     REGISTROS = await DB.all();
     renderRegistros();
     contarExport();
+    programarAlarmas();
     toast(`Registro guardado · ${REGISTROS.length} en total`, 'ok');
   } catch (e) {
     console.error(e);
@@ -420,7 +546,9 @@ $('#btnImg').addEventListener('click', async () => {
       ${isFinite(u.volReal) && u.volReal > 0 ? `<div class="shot-row"><span>Volumen real medido</span><b>${fmt(u.volReal, 0)} L</b></div>` : ''}
       ${isFinite(u.brixReal) && u.brixReal > 0 ? `<div class="shot-row"><span>°Brix real medido</span><b>${fmt(u.brixReal, 2)} °Bx</b></div>` : ''}
       ${ver ? `<div class="shot-badge" style="background:${colores[u.ver.nivel][0]};color:${colores[u.ver.nivel][1]}">${u.ver.msg}</div>` : ''}
-      <div class="shot-foot">Tolerancias: volumen ±${TOL.volumen} % · °Brix ±${TOL.brix}${$('#f_operador').value ? ' · Operador: ' + $('#f_operador').value : ''}</div>
+      ${u.vence ? `<div class="shot-row"><span>Elaborado</span><b>${new Date(u.elaborado).toLocaleString('es-BO')}</b></div>
+      <div class="shot-row" style="border-bottom:0"><span>Vence</span><b style="color:#C2000B">${u.vence.toLocaleString('es-BO')}</b></div>` : ''}
+      <div class="shot-foot">Tolerancias: volumen ±${TOL.volumen} % · °Brix ±${TOL.brix}${u.vence ? ' · Vida útil ' + u.p.dias + ' días' : ''}${$('#f_operador').value ? ' · Operador: ' + $('#f_operador').value : ''}</div>
     </div>`;
   document.body.appendChild(d);
   await capturar(d, `Planilla_${u.p.abrev}_${hoyISO()}.png`);
@@ -465,6 +593,15 @@ function listaFiltrada() {
   return l;
 }
 
+/** Devuelve el vencimiento de un registro, aunque sea de una versión anterior */
+function vencimientoDe(r) {
+  if (r.vence) return new Date(r.vence);
+  const p = prod(r.abrev);
+  if (r.elaborado && p) return calcVencimiento(r.elaborado, p);
+  if (r.fecha && p) return calcVencimiento(r.fecha + 'T08:00', p);   // estimado
+  return null;
+}
+
 function renderRegistros() {
   const l = listaFiltrada();
   $('#r_count').textContent = REGISTROS.length;
@@ -475,13 +612,20 @@ function renderRegistros() {
     const pill = r.estado
       ? `<span class="pill ${r.estado}">${r.estado === 'ok' ? 'CONFORME' : 'FUERA DE RANGO'}</span>`
       : '<span class="pill warn">SIN VERIFICAR</span>';
-    return `<div class="item">
+    const v = vencimientoDe(r);
+    const st = v ? estadoVencimiento(v, AJUSTES.antelacion) : { cod: null };
+    const clase = (st.cod && st.cod !== 'ok') ? ' ' + st.cod : '';
+    const tagV = v
+      ? `<span class="tag ${st.cod === 'ok' ? '' : st.cod}">${st.cod === 've' ? 'Venció' : 'Vence'} ${st.restante}</span>`
+      : '';
+    return `<div class="item${clase}">
       <div class="item-top">
         <div><div class="item-t">${r.producto}</div>
         <div class="item-s">${fecha(r.fecha)} · ${fmt(r.unidades, 0)} un · Tanque ${r.tanque || '—'}${r.operador ? ' · ' + r.operador : ''}</div></div>
         ${pill}
       </div>
       <div class="item-tags">
+        ${tagV}
         ${r.agua != null && r.agua > 0.5 ? `<span class="tag agua">+${fmt(r.agua, 0)} L agua</span>` : ''}
         ${r.brixJS != null ? `<span class="tag">JS ${fmt(r.brixJS, 2)} °Bx</span>` : ''}
         <span class="tag">Teórico ${fmt(r.volTeo, 0)} L</span>
@@ -494,8 +638,170 @@ function renderRegistros() {
       </div>
     </div>`;
   }).join('');
+  renderVencimientos();
 }
 $('#r_buscar').addEventListener('input', renderRegistros);
+
+/* ══════════════════ 8b · VENCIMIENTOS Y ALARMAS ══════════════════ */
+
+const AJUSTES = { alarmas: false, antelacion: 12 };
+let TIMERS = [], AVISADOS = new Set();
+
+/** Lotes con vencimiento, ordenados por urgencia */
+function conVencimiento() {
+  return REGISTROS
+    .map(r => ({ r, v: vencimientoDe(r) }))
+    .filter(x => x.v)
+    .map(x => ({ ...x, st: estadoVencimiento(x.v, AJUSTES.antelacion) }))
+    .sort((a, b) => a.v - b.v);
+}
+
+function renderVencimientos() {
+  const l = conVencimiento();
+  const vig = l.filter(x => x.st.cod === 'ok').length;
+  const pro = l.filter(x => x.st.cod === 'wa' || x.st.cod === 'ba').length;
+  const ven = l.filter(x => x.st.cod === 've').length;
+
+  $('#v_resumen').innerHTML = `
+    <div class="rs ok"><b>${vig}</b><span>Vigentes</span></div>
+    <div class="rs wa"><b>${pro}</b><span>Por vencer</span></div>
+    <div class="rs ba"><b>${ven}</b><span>Vencidos</span></div>`;
+
+  const prox = l.filter(x => x.st.cod !== 've').slice(0, 6);
+  $('#v_proximos').innerHTML = prox.length
+    ? `<h3 style="margin:4px 0 0">Próximos vencimientos</h3>` + prox.map(x => `
+        <div class="px ${x.st.cod}">
+          <span class="px-bar"></span>
+          <div class="px-in">
+            <strong>${x.r.producto}</strong>
+            <span>${x.r.tanque ? 'Tanque ' + x.r.tanque + ' · ' : ''}${x.v.toLocaleString('es-BO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
+          </div>
+          <div class="px-t">${x.st.restante.replace('en ', '')}</div>
+        </div>`).join('')
+    : (l.length ? '<p class="under">No hay lotes vigentes por vencer.</p>' : '');
+}
+
+/* ---------- Switch de alarmas ---------- */
+
+$('#sw_alarmas').addEventListener('change', async e => {
+  if (e.target.checked) {
+    if (!('Notification' in window)) {
+      e.target.checked = false;
+      return toast('Este navegador no permite notificaciones', 'bad');
+    }
+    let permiso = Notification.permission;
+    if (permiso === 'default') permiso = await Notification.requestPermission();
+    if (permiso !== 'granted') {
+      e.target.checked = false;
+      $('#sw_estado').textContent = 'Permiso denegado. Actívalo en los ajustes del navegador.';
+      return toast('No se dieron permisos de notificación', 'bad');
+    }
+    AJUSTES.alarmas = true;
+    toast('Alarmas activadas', 'ok');
+  } else {
+    AJUSTES.alarmas = false;
+    toast('Alarmas desactivadas');
+  }
+  $('#alarmaOpts').hidden = !AJUSTES.alarmas;
+  actualizarTextoSwitch();
+  DB.set('ajustes', AJUSTES).catch(() => {});
+  programarAlarmas();
+});
+
+$('#a_antelacion').addEventListener('change', e => {
+  AJUSTES.antelacion = Number(e.target.value) || 12;
+  DB.set('ajustes', AJUSTES).catch(() => {});
+  actualizarTextoSwitch();
+  renderRegistros();
+  programarAlarmas();
+  calc();
+});
+
+function actualizarTextoSwitch() {
+  $('#sw_estado').textContent = AJUSTES.alarmas
+    ? `Avisará ${AJUSTES.antelacion} h antes de cada vencimiento`
+    : 'Avisa antes de que venza un lote';
+}
+
+/** Envía una notificación usando el service worker si está disponible */
+async function notificar(titulo, cuerpo, tag) {
+  const opts = {
+    body: cuerpo,
+    icon: 'icons/icon-192.png',
+    badge: 'icons/icon-192.png',
+    tag, renotify: true, requireInteraction: true,
+    vibrate: [200, 100, 200, 100, 200]
+  };
+  try {
+    const reg = await navigator.serviceWorker?.ready;
+    if (reg) return reg.showNotification(titulo, opts);
+  } catch {}
+  try { new Notification(titulo, opts); } catch {}
+}
+
+/**
+ * Programa las alarmas.
+ * · Avisa de inmediato lo que ya entró en la ventana de antelación.
+ * · Deja temporizadores para lo que caiga dentro de las próximas 24 h
+ *   mientras la app siga abierta.
+ */
+function programarAlarmas() {
+  TIMERS.forEach(clearTimeout); TIMERS = [];
+  if (!AJUSTES.alarmas || Notification.permission !== 'granted') return;
+
+  const aviso = AJUSTES.antelacion * 3600000;
+  conVencimiento().forEach(({ r, v, st }) => {
+    const clave = `${r.id}:${AJUSTES.antelacion}`;
+    const falta = v.getTime() - Date.now();
+    const detalle = `${r.producto}${r.tanque ? ' · Tanque ' + r.tanque : ''} — vence ${st.restante}`;
+
+    if (falta <= 0) return;                                   // ya venció
+    if (falta <= aviso) {                                     // ya toca avisar
+      if (!AVISADOS.has(clave)) {
+        AVISADOS.add(clave);
+        notificar('Lote por vencer', detalle, 'venc-' + r.id);
+      }
+    } else if (falta - aviso < 86400000) {                    // dentro de 24 h
+      TIMERS.push(setTimeout(() => {
+        AVISADOS.add(clave);
+        notificar('Lote por vencer', `${r.producto}${r.tanque ? ' · Tanque ' + r.tanque : ''} — vence en ${AJUSTES.antelacion} h`, 'venc-' + r.id);
+      }, falta - aviso));
+    }
+    // Aviso adicional justo al vencer, si ocurre con la app abierta
+    if (falta < 86400000) {
+      TIMERS.push(setTimeout(() => {
+        notificar('Lote VENCIDO', `${r.producto}${r.tanque ? ' · Tanque ' + r.tanque : ''} acaba de vencer`, 'venc0-' + r.id);
+      }, falta));
+    }
+  });
+}
+
+$('#a_probar').addEventListener('click', () => {
+  if (Notification.permission !== 'granted') return toast('Primero activa las alarmas', 'bad');
+  notificar('Alarma de prueba', `Así se verá el aviso ${AJUSTES.antelacion} h antes de que venza un lote.`, 'prueba');
+  toast('Notificación enviada', 'ok');
+});
+
+/* ---------- Exportar al calendario ---------- */
+
+$('#a_ics').addEventListener('click', () => {
+  const l = conVencimiento().filter(x => x.st.cod !== 've').map(x => x.r);
+  if (!l.length) return toast('No hay lotes vigentes para agendar', 'bad');
+  const ics = generarICS(l, AJUSTES.antelacion);
+  const b = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(b);
+  a.download = `Vencimientos_Jarabes_${hoyISO()}.ics`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast(`${l.length} vencimiento${l.length === 1 ? '' : 's'} exportado${l.length === 1 ? '' : 's'}`, 'ok');
+});
+
+/* Refresca los tiempos restantes cada minuto */
+setInterval(() => {
+  if ($('#view-registros').classList.contains('active')) renderRegistros();
+  if ($('#view-planilla').classList.contains('active') && !$('#vencCard').hidden) calc();
+}, 60000);
 
 async function borrar(id) {
   if (!confirm('¿Borrar este registro?')) return;
@@ -514,6 +820,7 @@ function cargar(id) {
   $('#f_volReal').value = r.volReal ?? '';
   $('#f_brixReal').value = r.brixReal ?? '';
   $('#f_operador').value = r.operador || '';
+  $('#f_elab').value = r.elaborado ? String(r.elaborado).slice(0, 16) : ahoraLocal();
   document.querySelector('.tab[data-view="planilla"]').click();
   calc();
 }
@@ -522,16 +829,19 @@ function cargar(id) {
 
 const COLS = ['N°','FECHA','PRODUCTO','ABREV.','N° TANQUE','UNIDADES','AZÚCAR [Kg]',
   '°BRIX JARABE SIMPLE','AGUA AGREGADA [L]','VOLUMEN MÍNIMO [L]','VOLUMEN TEÓRICO [L]',
-  'VOLUMEN MÁXIMO [L]','VOLUMEN REAL [L]','°BRIX REAL','°BRIX ESTÁNDAR','ESTADO','OPERADOR'];
+  'VOLUMEN MÁXIMO [L]','VOLUMEN REAL [L]','°BRIX REAL','°BRIX ESTÁNDAR','ESTADO',
+  'ELABORADO','VENCE','DÍAS VIDA ÚTIL','OPERADOR'];
 
 const r2 = (v, d = 2) => (v == null || !isFinite(v)) ? '' : Number(Number(v).toFixed(d));
+const fh = d => d ? new Date(d).toLocaleString('es-BO', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' }) : '';
 
 function fila(r, i) {
   const p = prod(r.abrev);
+  const v = vencimientoDe(r);
   return [i + 1, r.fecha, r.producto, r.abrev, r.tanque || '', r2(r.unidades, 0), r2(r.azucar, 1),
     r2(r.brixJS), r2(r.agua, 1), r2(r.volMin, 0), r2(r.volTeo, 0), r2(r.volMax, 0),
     r2(r.volReal, 0), r2(r.brixReal), p ? p.brix : '',
-    r.estadoMsg || '', r.operador || ''];
+    r.estadoMsg || '', fh(r.elaborado), fh(v), p ? p.dias : '', r.operador || ''];
 }
 
 function enRango() {
@@ -682,16 +992,43 @@ if ('serviceWorker' in navigator)
 
 /* ══════════════════ 11 · INICIO ══════════════════ */
 
+/** Fecha y hora actual en el formato de <input type="datetime-local"> */
+function ahoraLocal() {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 16);
+}
+
 (async function init() {
   llenarSelects();
   renderTabla();
+  $('#f_elab').value = ahoraLocal();
+
   try {
     REGISTROS = await DB.all();
     const op = await DB.get('operador');
     if (op && op.v) $('#f_operador').value = op.v;
-  } catch (e) { console.warn('IndexedDB no disponible', e); }
+    const aj = await DB.get('ajustes');
+    if (aj && aj.v) Object.assign(AJUSTES, aj.v);
+  } catch (e) { console.warn('Almacenamiento no disponible', e); }
+
+  // Las alarmas solo siguen activas si el permiso sigue concedido
+  if (AJUSTES.alarmas && (!('Notification' in window) || Notification.permission !== 'granted'))
+    AJUSTES.alarmas = false;
+
+  $('#sw_alarmas').checked = AJUSTES.alarmas;
+  $('#alarmaOpts').hidden = !AJUSTES.alarmas;
+  $('#a_antelacion').value = String(AJUSTES.antelacion);
+  actualizarTextoSwitch();
+
   contarExport();
   calc();
+  renderVencimientos();
+  programarAlarmas();
+
+  const v = new URLSearchParams(location.search).get('v');
+  const t = v && document.querySelector(`.tab[data-view="${v}"]`);
+  if (t) t.click();
 })();
 
 window.borrar = borrar;

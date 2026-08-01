@@ -124,11 +124,49 @@ veredicto: **LOTE CONFORME** o fuera de rango con el detalle de la desviación.
 
 Ejemplo: Coca-Cola × 64 unidades → 19.104 / 19.200 / 19.296 L (idéntico a la hoja).
 
+Al final del paso 3 se registra la **fecha y hora de elaboración** (viene puesta la actual) y
+la app calcula el **vencimiento** = elaboración + vida útil del producto (3,5 días o 1 día
+según la especificación). La tarjeta cambia de color conforme se acerca la fecha.
+
 ## Otras pestañas
 
 - **Productos** — ficha completa y tabla de los 26 productos (solo lectura).
-- **Registros** — historial con exportación a **Excel**, **PDF** e **imagen**, más
-  respaldo `.json` para pasar los datos a otro equipo.
+- **Registros** — vencimientos, alarmas, calendario e historial con exportación a
+  **Excel**, **PDF** e **imagen**, más respaldo `.json`.
+
+---
+
+# Control de vencimientos
+
+En la pestaña **Registros**, arriba de todo:
+
+**Resumen** — cuántos lotes están vigentes, por vencer y vencidos.
+
+**Switch "Alarmas en este celular"** — al activarlo, Chrome pide permiso para enviar
+notificaciones. Se elige la antelación (24, 12, 8, 6, 3 o 1 hora). El botón *Probar alarma*
+muestra cómo se verá el aviso.
+
+- Al abrir la app avisa de todo lo que ya entró en la ventana de antelación.
+- Mientras la app está abierta, programa el aviso exacto y otro al momento de vencer.
+- Al tocar la notificación se abre directamente en la pestaña de registros.
+
+> **Importante:** una app web solo puede lanzar alarmas propias mientras está abierta o al
+> abrirla. Para avisos garantizados con la app cerrada, usa la exportación al calendario
+> que está justo debajo — esa sí genera alarmas del sistema.
+
+**Botón "Exportar al calendario"** — descarga un archivo `.ics` con un evento por lote y
+**dos alarmas nativas** en cada uno: una con la antelación elegida y otra 30 minutos antes.
+Cada evento lleva el producto, tanque, unidades, volumen, °Brix y operador.
+
+Se abre con el calendario del celular, o se importa en Google Calendar
+(*Configuración → Importar y exportar*) y Outlook. Una vez importado, **las alarmas suenan
+aunque la app esté cerrada o desinstalada**.
+
+**Lista de registros** — cada tarjeta se resalta según su estado: ámbar cuando se acerca el
+vencimiento, rojo cuando es inminente, gris atenuado cuando ya venció. Cada una muestra el
+tiempo restante y se actualiza sola cada minuto.
+
+Las columnas **ELABORADO**, **VENCE** y **DÍAS VIDA ÚTIL** también salen en el Excel y el PDF.
 
 ### Tolerancias
 

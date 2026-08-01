@@ -133,10 +133,27 @@
       <div class="v-txt"><strong id="v_msg"></strong><span id="v_det"></span></div>
     </div>
 
-    <div class="field" style="margin-top:16px">
-      <label for="f_operador">Operador</label>
-      <input id="f_operador" list="dl_op" placeholder="Nombre">
-      <datalist id="dl_op"></datalist>
+    <div class="grid2" style="margin-top:16px">
+      <div class="field">
+        <label for="f_elab">Elaborado el</label>
+        <input id="f_elab" type="datetime-local">
+      </div>
+      <div class="field">
+        <label for="f_operador">Operador</label>
+        <input id="f_operador" list="dl_op" placeholder="Nombre">
+        <datalist id="dl_op"></datalist>
+      </div>
+    </div>
+
+    <div class="venc-card" id="vencCard" hidden>
+      <div class="venc-ico" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 10.6 4.3 2.5-.9 1.6L11 13.5V6.5h2z"/></svg>
+      </div>
+      <div class="venc-txt">
+        <em>Vence el</em>
+        <b id="venc_fecha">—</b>
+        <small id="venc_resta"></small>
+      </div>
     </div>
 
     <div class="actions">
@@ -168,6 +185,57 @@
 
 <!-- ═══════════════ REGISTROS ═══════════════ -->
 <section id="view-registros" class="view">
+
+  <!-- ── VENCIMIENTOS Y ALARMAS ── -->
+  <div class="card">
+    <h2 class="solo">Vencimientos</h2>
+
+    <div class="resumen" id="v_resumen"></div>
+
+    <div class="switch-row">
+      <div class="sw-txt">
+        <strong>Alarmas en este celular</strong>
+        <span id="sw_estado">Avisa antes de que venza un lote</span>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="sw_alarmas">
+        <span class="sw-track"><span class="sw-knob"></span></span>
+      </label>
+    </div>
+
+    <div id="alarmaOpts" hidden>
+      <div class="field" style="margin-top:14px">
+        <label for="a_antelacion">Avisar con esta antelación</label>
+        <select id="a_antelacion">
+          <option value="24">24 horas antes</option>
+          <option value="12" selected>12 horas antes</option>
+          <option value="8">8 horas antes</option>
+          <option value="6">6 horas antes</option>
+          <option value="3">3 horas antes</option>
+          <option value="1">1 hora antes</option>
+        </select>
+      </div>
+      <button class="btn ghost full" id="a_probar">Probar alarma</button>
+    </div>
+
+    <hr class="sep">
+
+    <div class="switch-row">
+      <div class="sw-txt">
+        <strong>Agendar en el calendario</strong>
+        <span>Descarga un archivo con todos los vencimientos y sus alarmas</span>
+      </div>
+    </div>
+    <button class="btn cal full" id="a_ics">
+      <span class="cal-ico" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M7 2v2H5.5A2.5 2.5 0 0 0 3 6.5v13A2.5 2.5 0 0 0 5.5 22h13a2.5 2.5 0 0 0 2.5-2.5v-13A2.5 2.5 0 0 0 18.5 4H17V2h-2v2H9V2H7zm12 8v9.5a.5.5 0 0 1-.5.5h-13a.5.5 0 0 1-.5-.5V10h14z"/></svg>
+      </span>
+      <span><b>Exportar al calendario</b><small>Archivo .ics · Google, Outlook o el del celular</small></span>
+    </button>
+
+    <div id="v_proximos" class="proximos"></div>
+  </div>
+
   <div class="card">
     <div class="card-head"><h2 class="solo">Registros</h2><span class="count" id="r_count">0</span></div>
     <input id="r_buscar" class="search" type="search" placeholder="Buscar producto, tanque, operador…">
