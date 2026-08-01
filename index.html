@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F40009">
+<title>Corrección de Jarabes</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-64.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ══════════ CABECERA ══════════ -->
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand">
+      <span class="logo-emb"><img src="icons/logo-header.png" alt="Embol"></span>
+      <div class="brand-txt">
+        <h1>Corrección de Jarabes</h1>
+        <small>Procesos · Sala de jarabes</small>
+      </div>
+    </div>
+    <button id="btnInstall" class="btn-install" hidden>Instalar</button>
+  </div>
+  <svg class="ribbon" viewBox="0 0 1440 40" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 26C260 4 420 40 720 22S1180 0 1440 18V40H0z"/>
+  </svg>
+</header>
+
+<main>
+
+<!-- ═══════════════ PLANILLA (flujo principal) ═══════════════ -->
+<section id="view-planilla" class="view active">
+
+  <!-- ── PASO 1 · PRODUCTO ── -->
+  <div class="card step">
+    <div class="step-head">
+      <span class="step-n">1</span>
+      <div><h2>Producto y unidades</h2><p>¿Qué jarabe se está preparando?</p></div>
+    </div>
+
+    <div class="field">
+      <label for="f_prod">Producto</label>
+      <select id="f_prod" class="big"></select>
+    </div>
+
+    <div class="grid2">
+      <div class="field">
+        <label for="f_un">Unidades</label>
+        <input id="f_un" class="big" type="number" inputmode="decimal" step="any" placeholder="0">
+      </div>
+      <div class="field">
+        <label for="f_tanque">N° tanque</label>
+        <input id="f_tanque" class="big" type="number" inputmode="numeric" placeholder="—">
+      </div>
+    </div>
+    <div class="quick" id="f_quick"></div>
+
+    <div id="f_specs" class="specs"></div>
+  </div>
+
+  <!-- ── PASO 2 · JARABE SIMPLE → AGUA ── -->
+  <div class="card step" id="paso2" hidden>
+    <div class="step-head">
+      <span class="step-n">2</span>
+      <div><h2>Corrección con agua</h2><p>Meta del jarabe simple: <b>60,00 °Bx</b></p></div>
+    </div>
+
+    <div class="field">
+      <label for="f_brixJS">°Brix medido del jarabe simple</label>
+      <input id="f_brixJS" class="big" type="number" inputmode="decimal" step="any" placeholder="60,00">
+      <p class="under" id="js_estado"></p>
+    </div>
+
+    <div class="agua-card" id="aguaCard" hidden>
+      <div class="agua-ico" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 2.5c3.6 4.4 6.5 7.9 6.5 11.4a6.5 6.5 0 0 1-13 0C5.5 10.4 8.4 6.9 12 2.5z"/></svg>
+      </div>
+      <div class="agua-txt">
+        <em>Agua a agregar</em>
+        <b id="r_agua">—</b>
+        <small id="r_agua_sub"></small>
+      </div>
+    </div>
+
+    <div class="minirow" id="datosJS" hidden>
+      <div class="mini"><span>Azúcar del lote</span><b id="r_az">—</b><i>Kg</i></div>
+      <div class="mini"><span>Jarabe simple</span><b id="r_vjs">—</b><i>L</i></div>
+      <div class="mini"><span>°Bx final producto</span><b id="r_bstd">—</b><i>°Bx</i></div>
+    </div>
+  </div>
+
+  <!-- ── PASO 3 · VERIFICACIÓN FINAL ── -->
+  <div class="card step" id="paso3" hidden>
+    <div class="step-head">
+      <span class="step-n">3</span>
+      <div><h2>Verificación final</h2><p>Volumen máximo y mínimo del lote</p></div>
+    </div>
+
+    <div class="volrow" id="volrow">
+      <div class="vr"><span>Mínimo</span><b id="v_min">—</b><i>L</i></div>
+      <div class="vr teo"><span>Teórico</span><b id="v_teo">—</b><i>L</i></div>
+      <div class="vr"><span>Máximo</span><b id="v_max">—</b><i>L</i></div>
+    </div>
+
+    <div class="grid2" style="margin-top:18px">
+      <div class="field">
+        <label for="f_volReal">Volumen real <b>[L]</b></label>
+        <input id="f_volReal" class="big" type="number" inputmode="decimal" step="any" placeholder="0">
+      </div>
+      <div class="field">
+        <label for="f_brixReal">°Brix real</label>
+        <input id="f_brixReal" class="big" type="number" inputmode="decimal" step="any" placeholder="0,00">
+      </div>
+    </div>
+
+    <div class="gauge" id="gauge" hidden>
+      <div class="g-track">
+        <div class="g-band"></div>
+        <i class="g-mark" id="g_mark"></i>
+      </div>
+      <div class="g-lbls"><span id="g_min">—</span><span id="g_teo">—</span><span id="g_max">—</span></div>
+    </div>
+
+    <div id="veredicto" class="veredicto" hidden>
+      <span class="v-dot"></span>
+      <div class="v-txt"><strong id="v_msg"></strong><span id="v_det"></span></div>
+    </div>
+
+    <div class="field" style="margin-top:16px">
+      <label for="f_operador">Operador</label>
+      <input id="f_operador" list="dl_op" placeholder="Nombre">
+      <datalist id="dl_op"></datalist>
+    </div>
+
+    <div class="actions">
+      <button class="btn ghost" id="btnImg">Guardar imagen</button>
+      <button class="btn primary" id="btnGuardar">Guardar registro</button>
+    </div>
+  </div>
+
+  <button class="btn ghost full" id="btnLimpiar">Limpiar todo</button>
+</section>
+
+<!-- ═══════════════ PRODUCTOS ═══════════════ -->
+<section id="view-productos" class="view">
+  <div class="card">
+    <div class="field">
+      <label for="p_prod">Ficha de producto</label>
+      <select id="p_prod" class="big"></select>
+    </div>
+    <div id="p_ficha"></div>
+  </div>
+
+  <div class="card">
+    <h2 class="solo">Especificaciones</h2>
+    <input id="p_buscar" class="search" type="search" placeholder="Buscar producto…">
+    <div class="tablewrap"><table class="spec-table" id="p_tabla"></table></div>
+    <p class="under">Valores de la base de datos estándar. Solo lectura.</p>
+  </div>
+</section>
+
+<!-- ═══════════════ REGISTROS ═══════════════ -->
+<section id="view-registros" class="view">
+  <div class="card">
+    <div class="card-head"><h2 class="solo">Registros</h2><span class="count" id="r_count">0</span></div>
+    <input id="r_buscar" class="search" type="search" placeholder="Buscar producto, tanque, operador…">
+    <div id="r_lista" class="lista"></div>
+  </div>
+
+  <div class="card">
+    <h2 class="solo">Exportar</h2>
+    <div class="grid2">
+      <div class="field"><label for="x_desde">Desde</label><input id="x_desde" type="date"></div>
+      <div class="field"><label for="x_hasta">Hasta</label><input id="x_hasta" type="date"></div>
+    </div>
+    <p class="under" id="x_conteo">—</p>
+    <div class="export-grid">
+      <button class="btn export" id="x_xlsx"><span class="ico xls">XLS</span><b>Excel</b></button>
+      <button class="btn export" id="x_pdf"><span class="ico pdf">PDF</span><b>PDF</b></button>
+      <button class="btn export" id="x_png"><span class="ico png">IMG</span><b>Imagen</b></button>
+    </div>
+    <hr class="sep">
+    <div class="actions">
+      <button class="btn ghost" id="x_backup">Respaldo .json</button>
+      <button class="btn ghost" id="x_restore">Importar</button>
+      <input type="file" id="x_file" accept="application/json" hidden>
+    </div>
+    <button class="btn danger full" id="x_borrar">Borrar todos los registros</button>
+  </div>
+
+  <div id="printArea" class="print-area"></div>
+</section>
+
+<footer class="credits">
+  <span>Developed by</span>
+  Marcelo Herrera · Helen Condori · Alfredo Mamani
+</footer>
+
+</main>
+
+<!-- ══════════ NAVEGACIÓN ══════════ -->
+<nav class="tabbar">
+  <button class="tab active" data-view="planilla">
+    <svg viewBox="0 0 24 24"><path d="M12 2.5c3.6 4.4 6.5 7.9 6.5 11.4a6.5 6.5 0 0 1-13 0C5.5 10.4 8.4 6.9 12 2.5z"/></svg>
+    <span>Planilla</span></button>
+  <button class="tab" data-view="productos">
+    <svg viewBox="0 0 24 24"><path d="M9.5 2.5h5v2.3c0 1.2 1.8 2.1 1.8 4.4v10.3a1.9 1.9 0 0 1-1.9 1.9H9.6a1.9 1.9 0 0 1-1.9-1.9V9.2c0-2.3 1.8-3.2 1.8-4.4V2.5z"/></svg>
+    <span>Productos</span></button>
+  <button class="tab" data-view="registros">
+    <svg viewBox="0 0 24 24"><path d="M4 5h16v2.6H4zM4 10.7h16v2.6H4zM4 16.4h16V19H4z"/></svg>
+    <span>Registros</span></button>
+</nav>
+
+<div id="toast" class="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
