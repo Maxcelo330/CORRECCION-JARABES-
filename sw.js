@@ -3,7 +3,7 @@
    IMPORTANTE: sube el número de VERSION cada vez que modifiques la app,
    si no, los celulares que ya la tienen instalada seguirán con la copia vieja. */
 
-const VERSION = 'jarabes-v7';
+const VERSION = 'jarabes-v8';
 
 const CORE = [
   './',

@@ -182,7 +182,27 @@ function generarICS(registros, horasAviso) {
 
 const $  = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
-const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : NaN; };
+/**
+ * Lee un número escrito de cualquier forma.
+ * Acepta coma o punto como decimal — necesario porque en iPhone el teclado
+ * entrega el separador según la región del equipo y no siempre es el mismo.
+ *   "54,85" · "54.85" · "1.234,5" · "1,234.5" · " 54,85 L "
+ */
+function num(v) {
+  if (typeof v === 'number') return isFinite(v) ? v : NaN;
+  let s = String(v ?? '').trim().replace(/[\s ]/g, '');
+  if (!s) return NaN;
+  s = s.replace(/[^0-9.,\-]/g, '');
+  const c = s.lastIndexOf(','), p = s.lastIndexOf('.');
+  if (c > -1 && p > -1) {
+    // El separador que aparece último es el decimal
+    s = c > p ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+  } else if (c > -1) {
+    s = s.split(',').length > 2 ? s.replace(/,/g, '') : s.replace(',', '.');
+  }
+  const n = parseFloat(s);
+  return isFinite(n) ? n : NaN;
+}
 
 function fmt(v, dec = 2) {
   if (!isFinite(v)) return '—';
